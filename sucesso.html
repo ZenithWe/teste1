@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎉 Pagamento Confirmado!</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="shortcut icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎉</text></svg>">
+</head>
+<body>
+    <div class="container">
+        <div class="card success-card">
+            <div class="success-animation">
+                <div class="checkmark">✓</div>
+            </div>
+            
+            <h1 class="success-title">🎉 PAGAMENTO CONFIRMADO!</h1>
+            <p class="success-subtitle">Seu pagamento foi processado com sucesso</p>
+            
+            <div class="success-details">
+                <div class="detail-item">
+                    <span class="detail-label">👤 Cliente:</span>
+                    <span id="clienteNome">-</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">💰 Valor pago:</span>
+                    <span id="valorPago">R$ 0,00</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">📝 Produto/Serviço:</span>
+                    <span id="descricaoServico">-</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">📅 Data/Hora:</span>
+                    <span id="dataPagamento">-</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">🆔 Transação:</span>
+                    <span id="idTransacao" style="font-size: 12px; word-break: break-all;">-</span>
+                </div>
+            </div>
+
+            <div class="exclusive-content">
+                <h3>🔓 CONTEÚDO EXCLUSIVO LIBERADO</h3>
+                <div class="content-box">
+                    <p>🎊 Parabéns! Você agora tem acesso ao conteúdo exclusivo.</p>
+                    <p>🔹 <strong>Material disponível:</strong></p>
+                    <ul>
+                        <li>📹 Vídeo aula exclusiva</li>
+                        <li>📄 Material de apoio em PDF</li>
+                        <li>🎁 Bônus especial</li>
+                        <li>🔗 Acesso à comunidade VIP</li>
+                    </ul>
+                    <div style="margin-top: 15px; padding: 15px; background: #ebf8ff; border-radius: 10px; border-left: 4px solid #4299e1;">
+                        <p style="margin: 0; color: #2b6cb0;">💡 <strong>Dica:</strong> Salve este link para acessar depois!</p>
+                    </div>
+                </div>
+            </div>
+
+            <div style="text-align: center; margin-top: 30px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                <button onclick="window.location.href='index.html'" class="btn-secondary">⬅️ Voltar ao Início</button>
+                <button onclick="window.print()" class="btn-primary">🖨️ Imprimir Comprovante</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Carregar dados da última transação
+        document.addEventListener('DOMContentLoaded', () => {
+            const transacoes = JSON.parse(localStorage.getItem('transacoes') || '[]');
+            const ultimaTransacao = transacoes[transacoes.length - 1];
+
+            if (ultimaTransacao && ultimaTransacao.status === 'PAGO') {
+                document.getElementById('clienteNome').textContent = ultimaTransacao.nome_cliente;
+                document.getElementById('valorPago').textContent = new Intl.NumberFormat('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL'
+                }).format(ultimaTransacao.valor);
+                document.getElementById('descricaoServico').textContent = ultimaTransacao.descricao;
+                document.getElementById('dataPagamento').textContent = new Date(ultimaTransacao.data_pagamento).toLocaleString('pt-BR');
+                document.getElementById('idTransacao').textContent = ultimaTransacao.token;
+            } else {
+                // Se não encontrar, redirecionar
+                window.location.href = 'index.html';
+            }
+        });
+    </script>
+</body>
+</html>

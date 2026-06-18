@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💳 Pagamento via QR Code</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="shortcut icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💳</text></svg>">
+</head>
+<body>
+    <div class="container">
+        <!-- Card Principal -->
+        <div class="card" id="mainCard">
+            <div class="card-header">
+                <div class="logo-icon">💳</div>
+                <h1>Pagamento via QR Code</h1>
+                <p>Gere um QR Code para pagamento instantâneo com Pix</p>
+            </div>
+
+            <form id="formPagamento" onsubmit="gerarQRCode(event)">
+                <div class="form-group">
+                    <label for="nome_cliente">👤 Nome do Cliente</label>
+                    <input type="text" id="nome_cliente" placeholder="Ex: João Silva" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="valor">💰 Valor (R$)</label>
+                    <input type="number" id="valor" placeholder="0,00" step="0.01" min="0.01" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="descricao">📝 Descrição do Produto/Serviço</label>
+                    <input type="text" id="descricao" placeholder="Ex: Curso de Programação">
+                </div>
+
+                <div class="form-group">
+                    <label for="email">📧 E-mail (opcional)</label>
+                    <input type="email" id="email" placeholder="cliente@email.com">
+                </div>
+
+                <button type="submit" class="btn-primary" id="btnGerar">
+                    <span class="btn-icon">🔲</span>
+                    GERAR QR CODE
+                </button>
+            </form>
+
+            <div class="footer-note">
+                <p>🔒 Pagamento seguro via <strong>Mercado Pago</strong></p>
+            </div>
+        </div>
+
+        <!-- Card do QR Code (oculto inicialmente) -->
+        <div id="qrCodeContainer" class="card" style="display: none;">
+            <div class="card-header">
+                <h2>📱 Escaneie o QR Code</h2>
+                <p>Use o Pix do seu banco para pagar</p>
+            </div>
+
+            <div class="qr-code-wrapper">
+                <div class="qr-code-box" id="qrCodeBox">
+                    <img id="qrCodeImage" src="" alt="QR Code">
+                    <div class="spinner" id="loadingSpinner" style="display: none;">
+                        <div class="spinner-circle"></div>
+                    </div>
+                    <div class="status-overlay" id="statusOverlay" style="display: none;">
+                        <div class="status-icon" id="statusIcon">✅</div>
+                        <span id="statusText">PAGO</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="payment-info">
+                <div class="info-item">
+                    <span class="info-label">👤 Cliente:</span>
+                    <span class="info-value" id="clienteNome">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">💰 Valor:</span>
+                    <span class="info-value" id="valorPagamento">R$ 0,00</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">📝 Descrição:</span>
+                    <span class="info-value" id="descricaoPagamento">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">📊 Status:</span>
+                    <span class="status-badge" id="statusPagamento" data-status="AGUARDANDO_PAGAMENTO">⏳ Aguardando</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">⏱️ Expira em:</span>
+                    <span class="info-value timer" id="timer">15:00</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">🆔 Transação:</span>
+                    <span class="info-value" id="tokenDisplay" style="font-size: 12px; word-break: break-all;">-</span>
+                </div>
+            </div>
+
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 20px; justify-content: center; flex-wrap: wrap;">
+                <button onclick="window.location.href='index.html'" class="btn-secondary">🔄 Nova Transação</button>
+                <button onclick="simularPagamento()" class="btn-primary" id="btnSimular">🧪 Simular Pagamento</button>
+            </div>
+
+            <div class="footer-note" style="margin-top: 15px;">
+                <p>⏳ O sistema verifica automaticamente o pagamento a cada 3 segundos</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Sucesso -->
+    <div id="successModal" class="modal">
+        <div class="modal-content">
+            <div class="success-icon">✅</div>
+            <h2>🎉 PAGAMENTO CONFIRMADO!</h2>
+            <p>Seu pagamento foi processado com sucesso.</p>
+            <div id="successDetails" style="margin: 15px 0; text-align: left; background: #f7fafc; padding: 15px; border-radius: 10px;">
+                <p><strong>Cliente:</strong> <span id="sCliente">-</span></p>
+                <p><strong>Valor:</strong> <span id="sValor">-</span></p>
+                <p><strong>Descrição:</strong> <span id="sDescricao">-</span></p>
+            </div>
+            <button onclick="window.location.href='sucesso.html'" class="btn-primary" style="width: 100%;">
+                🔗 Acessar Conteúdo Exclusivo
+            </button>
+        </div>
+    </div>
+
+    <!-- Canvas para Confetes -->
+    <canvas id="confettiCanvas"></canvas>
+
+    <script>
+        // ===== VARIÁVEIS GLOBAIS =====
+        let tokenAtual = null;
+        let intervalId = null;
+        let timerId = null;
+        let tempoRestante = 900; // 15 minutos em segundos
+        let isPago = false;
+        let transacoes = JSON.parse(localStorage.getItem('transacoes') || '[]');
+
+        // ===== FUNÇÕES AUXILIARES =====
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            }).format(value);
+        }
+
+        function formatarTempo(segundos) {
+            const mins = Math.floor(segundos / 60);
+            const secs = segundos % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function gerarToken() {
+            return 'tok_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 9);
+        }
+
+        function getStatusText(status) {
+            const map = {
+                'AGUARDANDO_PAGAMENTO': '⏳ Aguardando',
+                'PAGO': '✅ Pago',
+                'EXPIRADO': '⏰ Expirado'
+            };
+            return map[status] || status;
+        }
+
+        // ===== FUNÇÃO PARA GERAR QR CODE =====
+        function gerarQRCode(e) {
+            e.preventDefault();
+
+            const nome_cliente = document.getElementById('nome_cliente').value.trim();
+            const valor = parseFloat(document.getElementById('valor').value);
+            const descricao = document.getElementById('descricao').value.trim() || 'Pagamento via QR Code';
+            const email = document.getElementById('email').value.trim();
+
+            if (!nome_cliente || !valor || valor <= 0) {
+                alert('❌ Por favor, preencha todos os campos obrigatórios.');
+                return;
+            }
+
+            // Gerar token único
+            const token = gerarToken();
+            const expiracao = new Date();
+            expiracao.setMinutes(expiracao.getMinutes() + 15);
+
+            // Salvar transação
+            const transacao = {
+                token,
+                nome_cliente,
+                valor,
+                descricao,
+                email,
+                status: 'AGUARDANDO_PAGAMENTO',
+                data_criacao: new Date().toISOString(),
+                data_expiracao: expiracao.toISOString(),
+                data_pagamento: null,
+                payment_id: null
+            };
+
+            transacoes.push(transacao);
+            localStorage.setItem('transacoes', JSON.stringify(transacoes));
+
+            // Gerar QR Code (simulado)
+            const qrCodeData = `PIX|${token}|${valor}|${nome_cliente}`;
+            const qrCodeBase64 = gerarQRCodeSimulado(qrCodeData);
+
+            // Mostrar container do QR Code
+            document.getElementById('mainCard').style.display = 'none';
+            document.getElementById('qrCodeContainer').style.display = 'block';
+            document.getElementById('qrCodeImage').src = qrCodeBase64;
+
+            // Preencher dados
+            tokenAtual = token;
+            document.getElementById('clienteNome').textContent = nome_cliente;
+            document.getElementById('valorPagamento').textContent = formatCurrency(valor);
+            document.getElementById('descricaoPagamento').textContent = descricao;
+            document.getElementById('tokenDisplay').textContent = token;
+            document.getElementById('statusPagamento').textContent = '⏳ Aguardando';
+            document.getElementById('statusPagamento').dataset.status = 'AGUARDANDO_PAGAMENTO';
+
+            // Iniciar timer
+            tempoRestante = 900;
+            iniciarTimer();
+
+            // Iniciar polling
+            iniciarPolling();
+
+            // Salvar no sessionStorage para a página de pagamento
+            sessionStorage.setItem('tokenAtual', token);
+        }
+
+        // ===== FUNÇÃO PARA GERAR QR CODE SIMULADO =====
+        function gerarQRCodeSimulado(dados) {
+            // Criar um canvas para gerar um QR Code visual
+            const canvas = document.createElement('canvas');
+            canvas.width = 250;
+            canvas.height = 250;
+            const ctx = canvas.getContext('2d');
+
+            // Fundo branco
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, 250, 250);
+
+            // Desenhar padrão de QR Code simulado
+            const tamanho = 21;
+            const cellSize = 10;
+            const offset = 20;
+
+            // Função para desenhar células aleatórias (simulando QR Code)
+            function desenharCelula(x, y, cor) {
+                ctx.fillStyle = cor;
+                ctx.fillRect(offset + x * cellSize, offset + y * cellSize, cellSize, cellSize);
+            }
+
+            // Gerar padrão aleatório (QR Code simulado)
+            for (let y = 0; y < tamanho; y++) {
+                for (let x = 0; x < tamanho; x++) {
+                    // Cantos do QR Code (padrão fixo)
+                    const isCanto = (x < 7 && y < 7) || (x > tamanho - 8 && y < 7) || (x < 7 && y > tamanho - 8);
+                    const isBorda = x === 0 || y === 0 || x === tamanho - 1 || y === tamanho - 1;
+                    
+                    if (isCanto || isBorda) {
+                        const cor = (x + y) % 2 === 0 ? '#000000' : '#FFFFFF';
+                        desenharCelula(x, y, cor);
+                    } else {
+                        // Área de dados aleatória
+                        const random = Math.random();
+                        const cor = random > 0.5 ? '#000000' : '#FFFFFF';
+                        desenharCelula(x, y, cor);
+                    }
+                }
+            }
+
+            // Desenhar logo no centro
+            const logoSize = 30;
+            const centerX = offset + (tamanho * cellSize) / 2;
+            const centerY = offset + (tamanho * cellSize) / 2;
+            
+            ctx.fillStyle = '#FFFFFF';
+            ctx.shadowColor = 'rgba(0,0,0,0.1)';
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, logoSize + 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#6C3CE1';
+            ctx.font = '30px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('💳', centerX, centerY + 2);
+
+            // Adicionar borda
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(offset - 2, offset - 2, tamanho * cellSize + 4, tamanho * cellSize + 4);
+
+            return canvas.toDataURL('image/png');
+        }
+
+        // ===== FUNÇÃO PARA SIMULAR PAGAMENTO =====
+        function simularPagamento() {
+            if (!tokenAtual) {
+                alert('❌ Nenhuma transação ativa');
+                return;
+            }
+
+            if (isPago) {
+                alert('⚠️ Pagamento já foi realizado');
+                return;
+            }
+
+            const confirmar = confirm('🧪 Deseja simular o pagamento?');
+            if (!confirmar) return;
+
+            const btnSimular = document.getElementById('btnSimular');
+            btnSimular.disabled = true;
+            btnSimular.textContent = '⏳ PROCESSANDO...';
+
+            // Simular delay de processamento
+            setTimeout(() => {
+                // 90% de chance de aprovação
+                const aprovado = Math.random() < 0.9;
+
+                if (aprovado) {
+                    // Atualizar transação
+                    const transacao = transacoes.find(t => t.token === tokenAtual);
+                    if (transacao) {
+                        transacao.status = 'PAGO';
+                        transacao.data_pagamento = new Date().toISOString();
+                        transacao.payment_id = 'SIM_' + Date.now();
+                        localStorage.setItem('transacoes', JSON.stringify(transacoes));
+                    }
+
+                    // Atualizar UI
+                    atualizarStatus('PAGO');
+                    mostrarSucesso();
+                } else {
+                    alert('❌ Pagamento simulado rejeitado. Tente novamente.');
+                }
+
+                btnSimular.disabled = false;
+                btnSimular.textContent = '🧪 Simular Pagamento';
+            }, 1500);
+        }
+
+        // ===== FUNÇÃO PARA ATUALIZAR STATUS =====
+        function atualizarStatus(status) {
+            const statusEl = document.getElementById('statusPagamento');
+            statusEl.textContent = getStatusText(status);
+            statusEl.dataset.status = status;
+
+            const overlay = document.getElementById('statusOverlay');
+            const icon = document.getElementById('statusIcon');
+            const text = document.getElementById('statusText');
+            const progressFill = document.getElementById('progressFill');
+
+            if (status === 'PAGO') {
+                overlay.style.display = 'flex';
+                icon.textContent = '✅';
+                text.textContent = 'PAGO';
+                overlay.style.background = 'rgba(72, 187, 120, 0.9)';
+                progressFill.className = 'progress-fill success';
+                isPago = true;
+                pararPolling();
+                pararTimer();
+            } else if (status === 'EXPIRADO') {
+                overlay.style.display = 'flex';
+                icon.textContent = '⏰';
+                text.textContent = 'EXPIRADO';
+                overlay.style.background = 'rgba(252, 129, 129, 0.9)';
+                progressFill.className = 'progress-fill danger';
+                pararPolling();
+                pararTimer();
+            } else {
+                overlay.style.display = 'none';
+                progressFill.className = 'progress-fill';
+            }
+        }
+
+        // ===== FUNÇÃO PARA POLLING =====
+        function iniciarPolling() {
+            if (intervalId) clearInterval(intervalId);
+            
+            intervalId = setInterval(() => {
+                if (!tokenAtual || isPago) return;
+
+                // Verificar status no localStorage
+                const transacao = transacoes.find(t => t.token === tokenAtual);
+                if (transacao) {
+                    // Verificar expiração
+                    const agora = new Date();
+                    const expiracao = new Date(transacao.data_expiracao);
+                    
+                    if (agora > expiracao && transacao.status === 'AGUARDANDO_PAGAMENTO') {
+                        transacao.status = 'EXPIRADO';
+                        localStorage.setItem('transacoes', JSON.stringify(transacoes));
+                        atualizarStatus('EXPIRADO');
+                        return;
+                    }
+
+                    if (transacao.status === 'PAGO') {
+                        atualizarStatus('PAGO');
+                        mostrarSucesso();
+                    }
+                }
+            }, 3000);
+        }
+
+        function pararPolling() {
+            if (intervalId) {
+                clearInterval(intervalId);
+                intervalId = null;
+            }
+        }
+
+        // ===== FUNÇÃO DO TIMER =====
+        function iniciarTimer() {
+            if (timerId) clearInterval(timerId);
+            
+            timerId = setInterval(() => {
+                tempoRestante--;
+                
+                if (tempoRestante <= 0) {
+                    tempoRestante = 0;
+                    document.getElementById('timer').textContent = '00:00';
+                    document.getElementById('progressFill').style.width = '0%';
+                    atualizarStatus('EXPIRADO');
+                    pararTimer();
+                    return;
+                }
+
+                document.getElementById('timer').textContent = formatarTempo(tempoRestante);
+                
+                // Atualizar barra de progresso
+                const progresso = (tempoRestante / 900) * 100;
+                const progressFill = document.getElementById('progressFill');
+                progressFill.style.width = progresso + '%';
+                
+                // Mudar cor conforme o tempo
+                if (progresso < 20) {
+                    progressFill.className = 'progress-fill danger';
+                } else if (progresso < 50) {
+                    progressFill.className = 'progress-fill warning';
+                } else {
+                    progressFill.className = 'progress-fill';
+                }
+            }, 1000);
+        }
+
+        function pararTimer() {
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+        }
+
+        // ===== FUNÇÃO PARA MOSTRAR SUCESSO =====
+        function mostrarSucesso() {
+            pararPolling();
+            pararTimer();
+
+            // Buscar dados da transação
+            const transacao = transacoes.find(t => t.token === tokenAtual);
+            if (!transacao) return;
+
+            // Preencher modal
+            document.getElementById('sCliente').textContent = transacao.nome_cliente;
+            document.getElementById('sValor').textContent = formatCurrency(transacao.valor);
+            document.getElementById('sDescricao').textContent = transacao.descricao;
+
+            // Mostrar modal
+            const modal = document.getElementById('successModal');
+            modal.classList.add('show');
+
+            // Tocar som (se disponível)
+            try {
+                const audio = new Audio('data:audio/wav;base64,UklGRlwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRoAAACBhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFhYqFAAAAAAAAAAA=');
+                audio.play().catch(() => {});
+            } catch (e) {}
+
+            // Iniciar confetes
+            iniciarConfetes();
+        }
+
+        // ===== FUNÇÃO PARA CONFETES =====
+        function iniciarConfetes() {
+            const canvas = document.getElementById('confettiCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const colors = ['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#9F7AEA', '#FF9FF3'];
+
+            for (let i = 0; i < 150; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    w: Math.random() * 10 + 5,
+                    h: Math.random() * 6 + 3,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speed: Math.random() * 3 + 1,
+                    rotation: Math.random() * 360
+                });
+            }
+
+            let frame = 0;
+            const maxFrames = 180;
+
+            function animateConfetti() {
+                if (frame > maxFrames) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.y += p.speed;
+                    p.rotation += 2;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.shadowColor = 'rgba(0,0,0,0.1)';
+                    ctx.shadowBlur = 5;
+                    ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+                    ctx.restore();
+                    if (p.y > canvas.height) {
+                        p.y = -10;
+                        p.x = Math.random() * canvas.width;
+                    }
+                });
+                frame++;
+                requestAnimationFrame(animateConfetti);
+            }
+
+            animateConfetti();
+
+            setTimeout(() => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }, 3000);
+        }
+
+        // ===== CARREGAR TRANSAÇÕES AO INICIAR =====
+        document.addEventListener('DOMContentLoaded', () => {
+            // Verificar se há token na URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const token = urlParams.get('token');
+
+            if (token) {
+                const transacao = transacoes.find(t => t.token === token);
+                if (transacao) {
+                    tokenAtual = token;
+                    document.getElementById('mainCard').style.display = 'none';
+                    document.getElementById('qrCodeContainer').style.display = 'block';
+                    
+                    // Gerar QR Code
+                    const qrCodeData = `PIX|${token}|${transacao.valor}|${transacao.nome_cliente}`;
+                    document.getElementById('qrCodeImage').src = gerarQRCodeSimulado(qrCodeData);
+                    
+                    document.getElementById('clienteNome').textContent = transacao.nome_cliente;
+                    document.getElementById('valorPagamento').textContent = formatCurrency(transacao.valor);
+                    document.getElementById('descricaoPagamento').textContent = transacao.descricao;
+                    document.getElementById('tokenDisplay').textContent = token;
+                    
+                    if (transacao.status === 'PAGO') {
+                        atualizarStatus('PAGO');
+                        mostrarSucesso();
+                    } else if (transacao.status === 'EXPIRADO') {
+                        atualizarStatus('EXPIRADO');
+                    } else {
+                        // Calcular tempo restante
+                        const expiracao = new Date(transacao.data_expiracao);
+                        const agora = new Date();
+                        const diff = Math.floor((expiracao - agora) / 1000);
+                        
+                        if (diff > 0) {
+                            tempoRestante = diff;
+                            iniciarTimer();
+                            iniciarPolling();
+                        } else {
+                            transacao.status = 'EXPIRADO';
+                            localStorage.setItem('transacoes', JSON.stringify(transacoes));
+                            atualizarStatus('EXPIRADO');
+                        }
+                    }
+                }
+            }
+
+            console.log('🚀 Sistema de Pagamento via QR Code carregado!');
+            console.log('💡 Use o botão "Simular Pagamento" para testar.');
+        });
+    </script>
+</body>
+</html>
